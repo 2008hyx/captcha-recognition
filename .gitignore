@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.tmp/
+runs/
 
 # 55MB 的 MNIST 缓存，不入库（dataset/mnist.py 会自行重建）
 mnist.pkl
