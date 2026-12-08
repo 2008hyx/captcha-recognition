@@ -93,5 +93,52 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(net.flat_size, 32 * 4 * 10)
 
 
+class LearningTest(unittest.TestCase):
+    """补上 loss/gradient/accuracy 之后的契约：学得动、梯度对、口径对。"""
+
+    def setUp(self):
+        np.random.seed(0)
+        self.net = CaptchaNet(input_dim=(1, 16, 40))
+        rng = np.random.default_rng(0)
+        self.x = rng.random((3, 1, 16, 40))
+        self.t = rng.integers(0, 10, (3, 4))
+
+    def test_accuracy_counts_whole_word(self):
+        predicted = np.argmax(self.net.forward(self.x).reshape(-1, 4, 10), axis=2)
+        self.assertEqual(self.net.accuracy(self.x, predicted), 1.0)
+
+        predicted[0, 2] = (predicted[0, 2] + 1) % 10   # 只错一位
+        self.assertAlmostEqual(self.net.accuracy(self.x, predicted), 2 / 3)
+
+    def test_gradient_matches_numeric(self):
+        grads = self.net.gradient(self.x, self.t)
+
+        def numeric(name, index, eps=1e-5):
+            param = self.net.params[name]
+            old = param[index]
+            param[index] = old + eps
+            plus = self.net.loss(self.x, self.t)
+            param[index] = old - eps
+            minus = self.net.loss(self.x, self.t)
+            param[index] = old
+            return (plus - minus) / (2 * eps)
+
+        for name, index in (("W1", (3, 0, 1, 2)), ("W2", (5, 2, 1, 1))):
+            self.assertAlmostEqual(numeric(name, index), grads[name][index], delta=1e-4)
+
+    def test_overfit_eight_samples(self):
+        rng = np.random.default_rng(0)
+        x = rng.random((8, 1, 16, 40))
+        t = rng.integers(0, 10, (8, 4))
+        net = CaptchaNet(input_dim=(1, 16, 40))
+
+        for _ in range(200):
+            grads = net.gradient(x, t)
+            for name, param in net.params.items():
+                param -= 0.1 * grads[name]
+
+        self.assertEqual(net.accuracy(x, t), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,7 @@ from collections import OrderedDict
 import numpy as np
 
 from common.functions import softmax
-from common.layers import Affine, Convolution, Pooling, Relu
+from common.layers import Affine, Convolution, Pooling, Relu, SoftmaxWithLoss
 
 DEFAULT_INPUT_DIM = (1, 32, 120)
 DEFAULT_CONV_PARAM = {
@@ -73,13 +73,13 @@ class CaptchaNet:
 
         # ---- 参数（与书一致：统一 std、全局随机源）--------------------------
         self.params: dict[str, np.ndarray] = {}
-        self.params["W1"] = weight_init_std * np.random.randn(fn1, channels, kernel, kernel)
+        self.params["W1"] =  np.sqrt(2.0 / (channels * kernel * kernel))  * np.random.randn(fn1, channels, kernel, kernel)
         self.params["b1"] = np.zeros(fn1)
-        self.params["W2"] = weight_init_std * np.random.randn(fn2, fn1, kernel, kernel)
+        self.params["W2"] = np.sqrt(2.0 / (fn1 * kernel * kernel)) * np.random.randn(fn2, fn1, kernel, kernel)
         self.params["b2"] = np.zeros(fn2)
-        self.params["W3"] = weight_init_std * np.random.randn(flat, hidden_size)
+        self.params["W3"] = np.sqrt(2.0 / flat) * np.random.randn(flat, hidden_size)
         self.params["b3"] = np.zeros(hidden_size)
-        self.params["W4"] = weight_init_std * np.random.randn(hidden_size, length * num_classes)
+        self.params["W4"] = np.sqrt(2.0 / hidden_size) * np.random.randn(hidden_size, length * num_classes)
         self.params["b4"] = np.zeros(length * num_classes)
 
         # ---- 层：顺序 = forward 的执行顺序 ---------------------------------
@@ -94,6 +94,8 @@ class CaptchaNet:
         self.layers["Relu3"] = Relu()
         self.layers["Affine4"] = Affine(self.params["W4"], self.params["b4"])
 
+        self.lastLayer = SoftmaxWithLoss()
+
     def forward(self, x: np.ndarray) -> np.ndarray:
         """按 ``OrderedDict`` 的顺序一层层往前传，返回分数 ``(N, length*num_classes)``。"""
         for layer in self.layers.values():
@@ -106,6 +108,32 @@ class CaptchaNet:
         probs = softmax(score.reshape(-1, self.num_classes))
         return probs.reshape(x.shape[0], self.length, self.num_classes)
 
+    def loss(self, x, t):
+        score = self.forward(x) # (N, 40)
+        return float(self.lastLayer.forward(score.reshape(-1, 10), t.reshape(-1)))
+
+    def accuracy(self, x, t):
+        score = self.forward(x)  # (N, 40)
+        predicted = np.argmax(score.reshape(-1, 4, 10), axis=2)  # (N, 4)
+        return float(np.mean((predicted == t).all(axis=1))) #.all是匹配4位全对
+
+    def gradient(self, x, t):
+        self.loss(x, t)  # 前向 + 建好 lastLayer 的内部状态
+
+        dout = self.lastLayer.backward(1)  # (N*4, 10)
+        dout = dout.reshape(len(x), -1)  # (N, 40)  ← 少了这行必崩
+
+        layers=list(self.layers.values())
+        layers.reverse()
+        for layer in layers:
+            dout = layer.backward(dout)
+
+        grads = {}
+        grads["W1"], grads["b1"] = self.layers["Conv1"].dW, self.layers["Conv1"].db
+        grads["W2"], grads["b2"] = self.layers["Conv2"].dW, self.layers["Conv2"].db
+        grads["W3"], grads["b3"] = self.layers["Affine3"].dW, self.layers["Affine3"].db
+        grads["W4"], grads["b4"] = self.layers["Affine4"].dW, self.layers["Affine4"].db
+        return grads
 
 if __name__ == "__main__":
     np.random.seed(0)
