@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--hidden-size", type=int, default=100)
+    parser.add_argument("--rot", type=float, default=8.0, help="字符旋转幅度（度），越大越难")
+    parser.add_argument("--jitter", type=int, default=3, help="字符水平位移抖动（像素）")
     parser.add_argument(
         "--patience", type=int, default=3,
         help="验证集连续多少轮没提升就停；0 表示不早停（默认 3）",
@@ -80,8 +82,14 @@ def main(argv: list[str] | None = None) -> dict:
     y_va = y_all[args.train_size:args.train_size + args.val_size]
 
     # 验证/测试集只造一次，种子固定，跨 epoch 才可比
-    x_val, t_val = make_batch(x_va, y_va, batch=args.val_size, rng=np.random.default_rng(args.seed + 1))
-    x_te, t_te = make_batch(x_test, y_test, batch=args.test_size, rng=np.random.default_rng(args.seed + 2))
+    x_val, t_val = make_batch(
+        x_va, y_va, batch=args.val_size,
+        rot=args.rot, jitter=args.jitter, rng=np.random.default_rng(args.seed + 1),
+    )
+    x_te, t_te = make_batch(
+        x_test, y_test, batch=args.test_size,
+        rot=args.rot, jitter=args.jitter, rng=np.random.default_rng(args.seed + 2),
+    )
     print(f"训练 {len(x_tr)} 张 / 验证 {len(x_val)} 张 / 测试 {len(x_te)} 张", flush=True)
 
     net = build_model(args.model, args.hidden_size)
@@ -101,7 +109,10 @@ def main(argv: list[str] | None = None) -> dict:
         started = time.perf_counter()
         total = 0.0
         for _ in range(steps):
-            x, t = make_batch(x_tr, y_tr, batch=args.batch_size, rng=rng)
+            x, t = make_batch(
+                x_tr, y_tr, batch=args.batch_size,
+                rot=args.rot, jitter=args.jitter, rng=rng,
+            )
             grads = net.gradient(x, t)
             total += float(net.lastLayer.loss)      # gradient 内部算过，别再跑一遍前向
             optimizer.update(net.params, grads)
