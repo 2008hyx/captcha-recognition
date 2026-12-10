@@ -142,6 +142,11 @@ def main(argv: list[str] | None = None) -> dict:
             print(f"提前停止：{stop_reason}", flush=True)
             break
 
+    # 测试必须用"将被保存"的那份最佳参数，否则报出来的 test_acc 和 params.pkl 对不上
+    if best_params is not None:
+        for key, value in best_params.items():
+            net.params[key][...] = value
+
     test_acc = net.accuracy(x_te, t_te)
     print(f"最佳验证 {best_acc:.4f} | 测试 {test_acc:.4f} | 停止原因：{stop_reason}", flush=True)
 
