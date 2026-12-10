@@ -59,5 +59,25 @@ class EarlyStopTest(unittest.TestCase):
         self.assertLessEqual(value, 1.0)
 
 
+    def test_target_accuracy_stops_after_first_epoch(self):
+        shutil.rmtree(OUT_DIR, ignore_errors=True)
+        try:
+            summary = train.main(
+                [
+                    "--model", "cnn",
+                    "--train-size", "64",
+                    "--val-size", "32",
+                    "--test-size", "32",
+                    "--epochs", "5",
+                    "--target-acc", "0.0",      # 0 一定达到，第一轮就该停
+                    "--out", str(OUT_DIR),
+                ]
+            )
+            self.assertEqual(len(summary["history"]), 1)
+            self.assertIn("目标", summary["stop_reason"])
+        finally:
+            shutil.rmtree(OUT_DIR, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

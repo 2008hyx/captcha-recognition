@@ -6,9 +6,11 @@
 
 用法::
 
-    python train.py                          # CNN，4000 张，3 个 epoch
-    python train.py --epochs 1 --train-size 640    # 冒烟，十几秒
-    python train.py --model mlp               # 退回两层全连接
+    python train.py                          # CNN，4000 张，最多 10 轮，连续 3 轮不涨就停
+    python train.py --train-size 10000 --epochs 20    # 更多数据，最多 20 轮
+    python train.py --target-acc 0.9         # 验证集到 90% 就停
+    python train.py --patience 0             # 关掉早停，跑满轮数
+    python train.py --train-size 640 --epochs 1       # 冒烟，十几秒
 """
 
 from __future__ import annotations
@@ -56,11 +58,18 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--train-size", type=int, default=4000)
     parser.add_argument("--val-size", type=int, default=500)
     parser.add_argument("--test-size", type=int, default=500)
-    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--hidden-size", type=int, default=100)
-    parser.add_argument("--patience", type=int, default=0, help="验证集连续多少轮不提升就停；0 表示不早停")
+    parser.add_argument(
+        "--patience", type=int, default=3,
+        help="验证集连续多少轮没提升就停；0 表示不早停（默认 3）",
+    )
+    parser.add_argument(
+        "--target-acc", type=float, default=1.0,
+        help="验证集整图准确率达到该值就停；默认 1.0 表示只在 100%% 时才触发",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="runs/cnn")
     args = parser.parse_args(argv)
@@ -123,8 +132,13 @@ def main(argv: list[str] | None = None) -> dict:
             flush=True,
         )
 
+        if val_acc >= args.target_acc:
+            stop_reason = f"达到目标验证准确率 {val_acc:.4f}"
+            print(f"提前停止：{stop_reason}", flush=True)
+            break
+
         if should_stop(since_best, args.patience):
-            stop_reason = f"验证集连续 {since_best} 轮未提升"
+            stop_reason = f"验证集连续 {since_best} 轮未提升（patience={args.patience}）"
             print(f"提前停止：{stop_reason}", flush=True)
             break
 
