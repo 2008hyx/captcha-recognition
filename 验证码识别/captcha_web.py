@@ -19,6 +19,7 @@ import io
 import json
 import secrets
 import sys
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -288,11 +289,20 @@ INDEX_HTML = """<!doctype html>
 # 入口
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> int:
+    # 中文系统之外的 console（如 cp437）打印中文可能抛 UnicodeEncodeError，
+    # 这里统一降级为替换字符，避免启动信息导致脚本崩溃。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     parser = argparse.ArgumentParser(description="验证码网站（本地服务）")
     parser.add_argument("--port", type=int, default=8000, help="监听端口，默认 8000")
     parser.add_argument("--seed", type=int, default=None, help="固定随机种子（调试用）")
     parser.add_argument("--split", choices=["train", "test"], default="train")
     parser.add_argument("--selftest", action="store_true", help="不启动服务，只验证出图与判分链路")
+    parser.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
     args = parser.parse_args(argv)
 
     if args.selftest:
@@ -309,13 +319,26 @@ def main(argv: list[str] | None = None) -> int:
         print("selftest OK")
         return 0
 
-    server = make_server(port=args.port, split=args.split, seed=args.seed)
+    try:
+        server = make_server(port=args.port, split=args.split, seed=args.seed)
+    except OSError as exc:
+        print(
+            f"无法监听端口 {args.port}：{exc}\n"
+            f"端口可能已被占用，换一个试试：python captcha_web.py --port {args.port + 1}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
+
     host, port = server.server_address
-    print(f"验证码网站已启动：http://{host}:{port}  （Ctrl+C 退出）")
+    url = f"http://{host}:{port}"
+    print(f"验证码网站已启动：{url}  （Ctrl+C 退出）", flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n已停止。")
+        print("\n已停止。", flush=True)
     finally:
         server.server_close()
     return 0
