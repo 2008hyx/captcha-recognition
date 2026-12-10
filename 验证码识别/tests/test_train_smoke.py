@@ -35,5 +35,29 @@ class TrainSmokeTest(unittest.TestCase):
             shutil.rmtree(OUT_DIR, ignore_errors=True)
 
 
+class EarlyStopTest(unittest.TestCase):
+    def test_patience_zero_never_stops(self):
+        self.assertFalse(train.should_stop(100, 0))
+
+    def test_stops_when_counter_reaches_patience(self):
+        self.assertFalse(train.should_stop(1, 2))
+        self.assertTrue(train.should_stop(2, 2))
+        self.assertTrue(train.should_stop(3, 2))
+
+    def test_char_accuracy_is_between_zero_and_one(self):
+        import numpy as np
+
+        from captcha_net import CaptchaNet
+
+        np.random.seed(0)
+        net = CaptchaNet(input_dim=(1, 16, 40))
+        rng = np.random.default_rng(0)
+        x = rng.random((4, 1, 16, 40))
+        t = rng.integers(0, 10, (4, 4))
+        value = train.char_accuracy(net, x, t)
+        self.assertGreaterEqual(value, 0.0)
+        self.assertLessEqual(value, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

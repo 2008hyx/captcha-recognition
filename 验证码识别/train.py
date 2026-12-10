@@ -37,6 +37,19 @@ def build_model(name: str, hidden_size: int = 100):
     return CaptchaNet(hidden_size=hidden_size)
 
 
+def char_accuracy(net, x: np.ndarray, t: np.ndarray) -> float:
+    """逐位准确率：四个位置里猜对的比率（调参看它，比整图更灵敏）。"""
+    out = net.predict(x)
+    if out.ndim == 2:                       # MLP 的 predict 返回 (N, 40) 分数
+        out = out.reshape(-1, net.length, net.num_classes)
+    return float(np.mean(np.argmax(out, axis=2) == t))
+
+
+def should_stop(since_best: int, patience: int) -> bool:
+    """验证集连续 ``patience`` 轮没提升就停；``patience<=0`` 表示不早停。"""
+    return patience > 0 and since_best >= patience
+
+
 def main(argv: list[str] | None = None) -> dict:
     parser = argparse.ArgumentParser(description="训练四位数字验证码识别模型")
     parser.add_argument("--model", choices=["cnn", "mlp"], default="cnn")
@@ -47,6 +60,7 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--hidden-size", type=int, default=100)
+    parser.add_argument("--patience", type=int, default=0, help="验证集连续多少轮不提升就停；0 表示不早停")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="runs/cnn")
     args = parser.parse_args(argv)
@@ -71,6 +85,8 @@ def main(argv: list[str] | None = None) -> dict:
     history: list[dict] = []
     best_acc = -1.0
     best_params = None
+    since_best = 0
+    stop_reason = "跑满轮数"
 
     for epoch in range(1, args.epochs + 1):
         started = time.perf_counter()
@@ -82,35 +98,64 @@ def main(argv: list[str] | None = None) -> dict:
             optimizer.update(net.params, grads)
 
         val_acc = net.accuracy(x_val, t_val)
+        val_char = char_accuracy(net, x_val, t_val)
+        improved = val_acc > best_acc
+        if improved:
+            best_acc = val_acc
+            best_params = {k: v.copy() for k, v in net.params.items()}
+            since_best = 0
+        else:
+            since_best += 1
+
         record = {
             "epoch": epoch,
+            "lr": optimizer.lr,
             "train_loss": round(total / steps, 4),
             "val_acc": round(val_acc, 4),
+            "val_char_acc": round(val_char, 4),
+            "best_val_acc": round(best_acc, 4),
             "seconds": round(time.perf_counter() - started, 1),
         }
         history.append(record)
         print(
-            f"epoch {epoch}/{args.epochs} | loss {record['train_loss']:.4f} | "
-            f"val {val_acc:.4f} | {record['seconds']:.1f}s",
+            f"epoch {epoch:3d}/{args.epochs} | lr {optimizer.lr:.0e} | loss {record['train_loss']:.4f} | "
+            f"val {val_acc:.4f} | char {val_char:.4f} | best {best_acc:.4f} | {record['seconds']:.1f}s",
             flush=True,
         )
-        if val_acc > best_acc:
-            best_acc = val_acc
-            best_params = {k: v.copy() for k, v in net.params.items()}
+
+        if should_stop(since_best, args.patience):
+            stop_reason = f"验证集连续 {since_best} 轮未提升"
+            print(f"提前停止：{stop_reason}", flush=True)
+            break
 
     test_acc = net.accuracy(x_te, t_te)
-    print(f"最佳验证 {best_acc:.4f} | 测试 {test_acc:.4f}", flush=True)
+    print(f"最佳验证 {best_acc:.4f} | 测试 {test_acc:.4f} | 停止原因：{stop_reason}", flush=True)
 
     with open(out_dir / "params.pkl", "wb") as f:
         pickle.dump(best_params, f, -1)
     (out_dir / "history.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(
-        json.dumps({**vars(args), "best_val_acc": best_acc, "test_acc": test_acc}, ensure_ascii=False, indent=2),
+        json.dumps(
+            {
+                **vars(args),
+                "best_val_acc": best_acc,
+                "test_acc": test_acc,
+                "epochs_run": len(history),
+                "stop_reason": stop_reason,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
         encoding="utf-8",
     )
     print(f"参数已存到 {out_dir / 'params.pkl'}", flush=True)
 
-    return {"best_val_acc": best_acc, "test_acc": test_acc, "history": history}
+    return {
+        "best_val_acc": best_acc,
+        "test_acc": test_acc,
+        "history": history,
+        "stop_reason": stop_reason,
+    }
 
 
 if __name__ == "__main__":
