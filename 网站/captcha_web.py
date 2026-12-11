@@ -1,9 +1,9 @@
 """验证码网站：本地 HTTP 服务，出图 → 输入 → 判分。
 
-复用目录下的 CreatImage.make_batch 生成四位数字验证码图片（即「creatimage 接口」），
+复用同目录 CreatImage.make_batch 生成四位数字验证码图片（即「creatimage 接口」），
 浏览器展示图片与一个输入框，提交后与真值比对，返回「正确 / 错误」。
 
-只依赖 Python 标准库，无需安装 Flask 等第三方包。
+无需安装 Flask 等 Web 框架（仅依赖 numpy / Pillow）。
 
 用法::
 
@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
-from human_check import LENGTH, load_pool, make_question, parse_answer, judge
+from captcha import LENGTH, load_pool, make_question, parse_answer, judge
 
 # 出图放大倍数：32x120 的灰度图放大到 128x480，浏览器里再按 240x64 显示，更清晰。
 SCALE = 4

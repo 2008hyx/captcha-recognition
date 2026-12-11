@@ -19,7 +19,9 @@
 | `train.py` | 训练：Adam 1e-3、早停（默认 patience=3）、`--rot/--jitter/--target-acc`、落盘 |
 | `test_errors.py` | 收集错例：自动选最新 params、清空旧图、存 `runs/errors/真值_预测.png` |
 | `human_check.py` | 人工检验工具（测人类上限，Tk 窗口） |
-| `tests/` | 65 个单测 |
+| `tests/` | 50 个单测（网站相关 15 个已随网站迁出） |
+
+> 网站（`captcha_web.py` 及其依赖）已打包迁移到 `D:\ds workplace\网站\`，独立运行，见该目录。
 
 ## 关键结论 / 决策（别重新踩）
 

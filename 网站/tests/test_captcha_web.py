@@ -51,7 +51,7 @@ class TokenTest(unittest.TestCase):
 class ImageToPngTest(unittest.TestCase):
     def test_returns_png_bytes(self):
         x_pool, y_pool = fake_pool()
-        from human_check import make_question
+        from captcha import make_question
 
         image, _ = make_question(x_pool, y_pool, np.random.default_rng(0))
         png = cw.image_to_png(image)
@@ -63,7 +63,7 @@ class ImageToPngTest(unittest.TestCase):
         import io
 
         x_pool, y_pool = fake_pool()
-        from human_check import make_question
+        from captcha import make_question
 
         image, _ = make_question(x_pool, y_pool, np.random.default_rng(0))
         png = cw.image_to_png(image, scale=4)
