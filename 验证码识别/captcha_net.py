@@ -57,13 +57,14 @@ class CaptchaNet:
         fn2 = conv_param["filter_num2"]
 
         # ---- 尺寸算术（鱼书 ch07 的 im2col 那节就是干这个的）----------------
-        # 32x120 --conv(k=3,pad=1)--> 32x120 --pool(2)--> 16x60
-        #        --conv(k=3,pad=1)--> 16x60  --pool(2)--> 8x30
+        # 32x120 --conv(16)--> 32x120 --pool--> 16x60
+        #        --conv(32)--> 16x60  --pool--> 8x30
+        #        --conv(64)--> 8x30   --flat--> 15360
         h1 = _conv_output(height, kernel, pad, stride)
         w1 = _conv_output(width, kernel, pad, stride)
         h2 = _conv_output(h1 // 2, kernel, pad, stride)
         w2 = _conv_output(w1 // 2, kernel, pad, stride)
-        flat = fn2 * (h2 // 2) * (w2 // 2)  # 32 * 8 * 30 = 7680
+        flat = 64 * (h2 // 2) * (w2 // 2)  # 64 * 8 * 30 = 15360
 
         self.input_dim = input_dim
         self.length = length
@@ -77,10 +78,14 @@ class CaptchaNet:
         self.params["b1"] = np.zeros(fn1)
         self.params["W2"] = np.sqrt(2.0 / (fn1 * kernel * kernel)) * np.random.randn(fn2, fn1, kernel, kernel)
         self.params["b2"] = np.zeros(fn2)
-        self.params["W3"] = np.sqrt(2.0 / flat) * np.random.randn(flat, hidden_size)
-        self.params["b3"] = np.zeros(hidden_size)
-        self.params["W4"] = np.sqrt(2.0 / hidden_size) * np.random.randn(hidden_size, length * num_classes)
-        self.params["b4"] = np.zeros(length * num_classes)
+        # 卷积：W1、W2 不动，新增 W3
+        self.params["W3"] = np.sqrt(2.0 / (fn2 * kernel * kernel)) * np.random.randn(64, fn2, kernel, kernel)
+        self.params["b3"] = np.zeros(64)
+        # 全连接：原 W3/W4 顺延为 W4/W5
+        self.params["W4"] = np.sqrt(2.0 / flat) * np.random.randn(flat, hidden_size)
+        self.params["b4"] = np.zeros(hidden_size)
+        self.params["W5"] = np.sqrt(2.0 / hidden_size) * np.random.randn(hidden_size, length * num_classes)
+        self.params["b5"] = np.zeros(length * num_classes)
 
         # ---- 层：顺序 = forward 的执行顺序 ---------------------------------
         self.layers = OrderedDict()
@@ -90,9 +95,11 @@ class CaptchaNet:
         self.layers["Conv2"] = Convolution(self.params["W2"], self.params["b2"], stride, pad)
         self.layers["Relu2"] = Relu()
         self.layers["Pool2"] = Pooling(pool_h=2, pool_w=2, stride=2)
-        self.layers["Affine3"] = Affine(self.params["W3"], self.params["b3"])
-        self.layers["Relu3"] = Relu()
-        self.layers["Affine4"] = Affine(self.params["W4"], self.params["b4"])
+        self.layers["Conv3"] = Convolution(self.params["W3"], self.params["b3"], stride, pad)  # 新增
+        self.layers["Relu3"] = Relu()  # 新增
+        self.layers["Affine4"] = Affine(self.params["W4"], self.params["b4"])  # 原名 Affine3
+        self.layers["Relu4"] = Relu()  # 原名 Relu3
+        self.layers["Affine5"] = Affine(self.params["W5"], self.params["b5"])  # 原名 Affine4
 
         self.lastLayer = SoftmaxWithLoss()
 
@@ -131,8 +138,9 @@ class CaptchaNet:
         grads = {}
         grads["W1"], grads["b1"] = self.layers["Conv1"].dW, self.layers["Conv1"].db
         grads["W2"], grads["b2"] = self.layers["Conv2"].dW, self.layers["Conv2"].db
-        grads["W3"], grads["b3"] = self.layers["Affine3"].dW, self.layers["Affine3"].db
+        grads["W3"], grads["b3"] = self.layers["Conv3"].dW, self.layers["Conv3"].db  # 新增
         grads["W4"], grads["b4"] = self.layers["Affine4"].dW, self.layers["Affine4"].db
+        grads["W5"], grads["b5"] = self.layers["Affine5"].dW, self.layers["Affine5"].db
         return grads
 
 if __name__ == "__main__":

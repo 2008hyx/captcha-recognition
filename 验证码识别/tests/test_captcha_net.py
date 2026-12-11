@@ -21,9 +21,11 @@ EXPECTED_LAYERS = [
     "Conv2",
     "Relu2",
     "Pool2",
-    "Affine3",
+    "Conv3",
     "Relu3",
     "Affine4",
+    "Relu4",
+    "Affine5",
 ]
 
 
@@ -60,12 +62,13 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(shapes["Pool1"], (2, 16, 16, 60))
         self.assertEqual(shapes["Conv2"], (2, 32, 16, 60))
         self.assertEqual(shapes["Pool2"], (2, 32, 8, 30))
-        self.assertEqual(shapes["Affine3"], (2, 128))
-        self.assertEqual(shapes["Affine4"], (2, 40))
+        self.assertEqual(shapes["Conv3"], (2, 64, 8, 30))
+        self.assertEqual(shapes["Affine4"], (2, 128))
+        self.assertEqual(shapes["Affine5"], (2, 40))
 
     def test_flat_size_matches_manual_arithmetic(self):
-        # 32x120 -> conv -> pool -> conv -> pool -> 8x30，再乘 32 个通道
-        self.assertEqual(self.net.flat_size, 32 * 8 * 30)
+        # 32x120 -> conv -> pool -> conv -> pool -> conv(64) -> 8x30，再乘 64 个通道
+        self.assertEqual(self.net.flat_size, 64 * 8 * 30)
 
     def test_param_shapes(self):
         expected = {
@@ -73,24 +76,27 @@ class AssemblyTest(unittest.TestCase):
             "b1": (16,),
             "W2": (32, 16, 3, 3),
             "b2": (32,),
-            "W3": (7680, 128),
-            "b3": (128,),
-            "W4": (128, 40),
-            "b4": (40,),
+            "W3": (64, 32, 3, 3),
+            "b3": (64,),
+            "W4": (15360, 128),
+            "b4": (128,),
+            "W5": (128, 40),
+            "b5": (40,),
         }
         self.assertEqual({k: v.shape for k, v in self.net.params.items()}, expected)
 
     def test_params_are_the_ones_layers_hold(self):
         """层里拿到的必须是同一份数组，否则后面更新参数时层看不到变化。"""
         self.assertIs(self.net.layers["Conv1"].W, self.net.params["W1"])
-        self.assertIs(self.net.layers["Affine4"].W, self.net.params["W4"])
+        self.assertIs(self.net.layers["Conv3"].W, self.net.params["W3"])
+        self.assertIs(self.net.layers["Affine5"].W, self.net.params["W5"])
 
     def test_custom_input_size(self):
         net = CaptchaNet(input_dim=(1, 16, 40))
         x = np.random.rand(2, 1, 16, 40)
         self.assertEqual(net.forward(x).shape, (2, 40))
-        # 16x40 -> pool -> 8x20 -> pool -> 4x10，再乘 32 个通道
-        self.assertEqual(net.flat_size, 32 * 4 * 10)
+        # 16x40 -> pool -> 8x20 -> pool -> 4x10，再乘 64 个通道
+        self.assertEqual(net.flat_size, 64 * 4 * 10)
 
 
 class LearningTest(unittest.TestCase):
