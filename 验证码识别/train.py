@@ -59,8 +59,8 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--hidden-size", type=int, default=100)
     parser.add_argument("--rot", type=float, default=8.0, help="字符旋转幅度（度），越大越难")
     parser.add_argument("--jitter", type=int, default=3, help="字符水平位移抖动（像素）")
-    parser.add_argument("--noise", type=float, default=0.0, help="椒盐噪声占比（0~1）")
-    parser.add_argument("--lines", type=int, default=0, help="干扰线条数")
+    parser.add_argument("--noise", type=float, default=0.05, help="椒盐噪声占比（0~1）")
+    parser.add_argument("--lines", type=int, default=3, help="干扰线条数")
     parser.add_argument(
         "--patience", type=int, default=3,
         help="验证集连续多少轮没提升就停；0 表示不早停（默认 3）",

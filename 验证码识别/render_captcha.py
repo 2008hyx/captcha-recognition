@@ -64,8 +64,8 @@ def make_batch(
     glyph: int = 28,
     rot: float = 8,
     jitter: int = 3,
-    noise: float = 0.0,
-    lines: int = 0,
+    noise: float = 0.05,
+    lines: int = 3,
     rng: np.random.Generator | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """渲染一批验证码。返回 ``(imgs (B,1,H,W) float32, labels (B,length) int64)``。
@@ -118,7 +118,7 @@ def decode(labels) -> str:
 
 def preview(n: int = 16, cols: int = 4, save_path: str | None = None,
             rng: np.random.Generator | None = None, show: bool = True,
-            noise: float = 0.0, lines: int = 0):
+            noise: float = 0.05, lines: int = 3):
     """生成 ``n`` 张，拼成网格图展示（白字黑底），标题是真值。
 
     ``save_path`` 给定时另存为 PNG；``show=False`` 时不弹窗（测试/无显示环境用）。
@@ -152,8 +152,8 @@ if __name__ == "__main__":
     parser.add_argument("--n", type=int, default=16, help="生成张数，默认 16")
     parser.add_argument("--save", default=None, help="另存为 PNG 的路径（可选）")
     parser.add_argument("--no-show", action="store_true", help="不弹窗，只打印/存文件")
-    parser.add_argument("--noise", type=float, default=0.0, help="椒盐噪声占比")
-    parser.add_argument("--lines", type=int, default=0, help="干扰线条数")
+    parser.add_argument("--noise", type=float, default=0.05, help="椒盐噪声占比")
+    parser.add_argument("--lines", type=int, default=3, help="干扰线条数")
     parser.add_argument("--seed", type=int, default=0, help="随机种子，默认 0")
     args = parser.parse_args()
     preview(n=args.n, save_path=args.save, rng=np.random.default_rng(args.seed),
