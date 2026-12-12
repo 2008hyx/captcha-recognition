@@ -191,6 +191,34 @@ class LoadTrainedNetTest(unittest.TestCase):
         self.assertEqual(Path(path), self.run / "params.pkl")
 
 
+class BnRunningTest(unittest.TestCase):
+    def test_bn_running_stats_restored(self):
+        """BN 的 running 统计必须随 checkpoint 保存并恢复，否则 predict 归一化错乱。"""
+        net = CaptchaNet(hidden_size=16, num_classes=36)
+        x = np.random.default_rng(0).random((8, 1, 32, 120)).astype(np.float32)
+        net.forward(x, train_flg=True)  # 产生非默认的 running 统计
+        expected = net.layers["BatchNorm1"].running_mean.copy()
+
+        checkpoint = {
+            "params": {k: v for k, v in net.params.items()},
+            "bn_running": {
+                "BatchNorm1": {
+                    "mean": net.layers["BatchNorm1"].running_mean.copy(),
+                    "var": net.layers["BatchNorm1"].running_var.copy(),
+                }
+            },
+        }
+        out = Path("runs") / "_bn_test.pkl"
+        try:
+            with open(out, "wb") as f:
+                pickle.dump(checkpoint, f)
+            fresh = CaptchaNet(hidden_size=16, num_classes=36)
+            app.load_params(fresh, out)
+            np.testing.assert_array_equal(fresh.layers["BatchNorm1"].running_mean, expected)
+        finally:
+            out.unlink(missing_ok=True)
+
+
 class HttpRoundTripTest(unittest.TestCase):
     """真实起一个线程内服务器，走一遍「取图→识别→提交」的完整链路。"""
 

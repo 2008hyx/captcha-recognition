@@ -33,10 +33,15 @@ def build_model(hidden_size: int = 128, num_classes: int = NUM_CLASSES):
 def load_params(net, path: str | Path) -> None:
     with open(path, "rb") as f:
         saved = pickle.load(f)
+    bn_running = {}
     if isinstance(saved, dict) and "params" in saved:   # 新版 checkpoint 带模型信息
+        bn_running = saved.get("bn_running", {})
         saved = saved["params"]
     for key, value in saved.items():
         net.params[key][...] = value      # 原地赋值，层里持有的才是同一份数组
+    for name, state in bn_running.items():   # 恢复 BN 的 running 统计
+        net.layers[name].running_mean = np.asarray(state["mean"]).copy()
+        net.layers[name].running_var = np.asarray(state["var"]).copy()
 
 
 def predict_probs(net, x: np.ndarray, batch_size: int = 200) -> np.ndarray:

@@ -153,8 +153,17 @@ def main(argv: list[str] | None = None) -> dict:
     test_acc = net.accuracy(x_te, t_te)
     print(f"最佳验证 {best_acc:.4f} | 测试 {test_acc:.4f} | 停止原因：{stop_reason}", flush=True)
 
+    # 保存参数 + BN 的 running 统计（predict 要用，否则加载后 BN 归一化不对）
+    checkpoint = {"params": best_params, "bn_running": {}}
+    for name, layer in net.layers.items():
+        if name.startswith("BatchNorm"):
+            checkpoint["bn_running"][name] = {
+                "mean": layer.running_mean.copy(),
+                "var": layer.running_var.copy(),
+            }
+
     with open(out_dir / "params.pkl", "wb") as f:
-        pickle.dump(best_params, f, -1)
+        pickle.dump(checkpoint, f, -1)
     (out_dir / "history.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "config.json").write_text(
         json.dumps(
