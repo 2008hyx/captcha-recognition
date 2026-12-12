@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--hidden-size", type=int, default=100)
     parser.add_argument("--rot", type=float, default=8.0, help="字符旋转幅度（度），越大越难")
     parser.add_argument("--jitter", type=int, default=3, help="字符水平位移抖动（像素）")
+    parser.add_argument("--noise", type=float, default=0.0, help="椒盐噪声占比（0~1）")
+    parser.add_argument("--lines", type=int, default=0, help="干扰线条数")
     parser.add_argument(
         "--patience", type=int, default=3,
         help="验证集连续多少轮没提升就停；0 表示不早停（默认 3）",
@@ -74,11 +76,11 @@ def main(argv: list[str] | None = None) -> dict:
     # 验证/测试集只造一次，种子固定，跨 epoch 才可比
     x_val, t_val = make_batch(
         batch=args.val_size, rot=args.rot, jitter=args.jitter,
-        rng=np.random.default_rng(args.seed + 1),
+        noise=args.noise, lines=args.lines, rng=np.random.default_rng(args.seed + 1),
     )
     x_te, t_te = make_batch(
         batch=args.test_size, rot=args.rot, jitter=args.jitter,
-        rng=np.random.default_rng(args.seed + 2),
+        noise=args.noise, lines=args.lines, rng=np.random.default_rng(args.seed + 2),
     )
     print(f"每 epoch {args.train_size} 张 / 验证 {len(x_val)} 张 / 测试 {len(x_te)} 张", flush=True)
 
@@ -100,7 +102,8 @@ def main(argv: list[str] | None = None) -> dict:
         total = 0.0
         for _ in range(steps):
             x, t = make_batch(
-                batch=args.batch_size, rot=args.rot, jitter=args.jitter, rng=rng,
+                batch=args.batch_size, rot=args.rot, jitter=args.jitter,
+                noise=args.noise, lines=args.lines, rng=rng,
             )
             grads = net.gradient(x, t)
             total += float(net.lastLayer.loss)      # gradient 内部算过，别再跑一遍前向

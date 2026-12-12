@@ -64,9 +64,14 @@ def make_batch(
     glyph: int = 28,
     rot: float = 8,
     jitter: int = 3,
+    noise: float = 0.0,
+    lines: int = 0,
     rng: np.random.Generator | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """渲染一批验证码。返回 ``(imgs (B,1,H,W) float32, labels (B,length) int64)``。"""
+    """渲染一批验证码。返回 ``(imgs (B,1,H,W) float32, labels (B,length) int64)``。
+
+    ``noise`` 是椒盐噪声的像素占比（0~1）；``lines`` 是干扰线条数。
+    """
     if rng is None:
         rng = np.random.default_rng()
     fonts = _load_fonts()
@@ -88,6 +93,20 @@ def make_batch(
             imgs[b, 0, pad_v:pad_v + glyph, x0:x0 + glyph] = np.asarray(rotated)
             labels[b, pos] = idx
 
+    for b in range(batch):
+        if noise > 0:  # 椒盐噪声：随机把一些像素设成随机灰度
+            mask = rng.random((canvas_h, width)) < noise
+            imgs[b, 0][mask] = rng.integers(0, 256, int(mask.sum()))
+        if lines > 0:  # 干扰线：浅色线段，模拟真实验证码的干扰
+            pil = Image.fromarray(imgs[b, 0].astype(np.uint8))
+            draw = ImageDraw.Draw(pil)
+            for _ in range(lines):
+                x0, y0 = int(rng.integers(0, width)), int(rng.integers(0, canvas_h))
+                x1, y1 = int(rng.integers(0, width)), int(rng.integers(0, canvas_h))
+                draw.line((x0, y0, x1, y1), fill=int(rng.integers(120, 256)),
+                          width=int(rng.integers(1, 3)))
+            imgs[b, 0] = np.asarray(pil, dtype=np.float32)
+
     return imgs / 255.0, labels
 
 
@@ -98,7 +117,8 @@ def decode(labels) -> str:
 
 
 def preview(n: int = 16, cols: int = 4, save_path: str | None = None,
-            rng: np.random.Generator | None = None, show: bool = True):
+            rng: np.random.Generator | None = None, show: bool = True,
+            noise: float = 0.0, lines: int = 0):
     """生成 ``n`` 张，拼成网格图展示（白字黑底），标题是真值。
 
     ``save_path`` 给定时另存为 PNG；``show=False`` 时不弹窗（测试/无显示环境用）。
@@ -106,7 +126,7 @@ def preview(n: int = 16, cols: int = 4, save_path: str | None = None,
     """
     import matplotlib.pyplot as plt
 
-    imgs, labels = make_batch(batch=n, rng=rng)
+    imgs, labels = make_batch(batch=n, noise=noise, lines=lines, rng=rng)
     rows = (n + cols - 1) // cols
     fig, axes = plt.subplots(rows, cols, figsize=(cols * 3.2, rows * 1.2))
     axes = np.asarray(axes).reshape(-1)
@@ -132,7 +152,9 @@ if __name__ == "__main__":
     parser.add_argument("--n", type=int, default=16, help="生成张数，默认 16")
     parser.add_argument("--save", default=None, help="另存为 PNG 的路径（可选）")
     parser.add_argument("--no-show", action="store_true", help="不弹窗，只打印/存文件")
+    parser.add_argument("--noise", type=float, default=0.0, help="椒盐噪声占比")
+    parser.add_argument("--lines", type=int, default=0, help="干扰线条数")
     parser.add_argument("--seed", type=int, default=0, help="随机种子，默认 0")
     args = parser.parse_args()
     preview(n=args.n, save_path=args.save, rng=np.random.default_rng(args.seed),
-            show=not args.no_show)
+            show=not args.no_show, noise=args.noise, lines=args.lines)

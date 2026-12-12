@@ -58,12 +58,12 @@ class CaptchaNet:
 
         # ---- 尺寸算术（鱼书 ch07 的 im2col 那节就是干这个的）----------------
         # 32x120 --conv(16)--> 32x120 --pool--> 16x60
-        #        --conv(32)--> 16x60  --conv(64)--> 16x60 --flat--> 61440
+        #        --conv(32)--> 16x60  --conv(32)--> 16x60 --flat--> 30720
         h1 = _conv_output(height, kernel, pad, stride)
         w1 = _conv_output(width, kernel, pad, stride)
         h2 = _conv_output(h1 // 2, kernel, pad, stride)
         w2 = _conv_output(w1 // 2, kernel, pad, stride)
-        flat = 64 * h2 * w2  # 64 * 16 * 60 = 61440
+        flat = 32 * h2 * w2  # 32 * 16 * 60 = 30720
 
         self.input_dim = input_dim
         self.length = length
@@ -78,8 +78,8 @@ class CaptchaNet:
         self.params["W2"] = np.sqrt(2.0 / (fn1 * kernel * kernel)) * np.random.randn(fn2, fn1, kernel, kernel)
         self.params["b2"] = np.zeros(fn2)
         # 卷积：W1、W2 不动，新增 W3
-        self.params["W3"] = np.sqrt(2.0 / (fn2 * kernel * kernel)) * np.random.randn(64, fn2, kernel, kernel)
-        self.params["b3"] = np.zeros(64)
+        self.params["W3"] = np.sqrt(2.0 / (fn2 * kernel * kernel)) * np.random.randn(32, fn2, kernel, kernel)
+        self.params["b3"] = np.zeros(32)
         # 全连接：原 W3/W4 顺延为 W4/W5
         self.params["W4"] = np.sqrt(2.0 / flat) * np.random.randn(flat, hidden_size)
         self.params["b4"] = np.zeros(hidden_size)

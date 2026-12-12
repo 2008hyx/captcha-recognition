@@ -40,6 +40,13 @@ class MakeBatchTest(unittest.TestCase):
         b, _ = make_batch(batch=4, rng=np.random.default_rng(2))
         self.assertFalse(np.array_equal(a, b))
 
+    def test_noise_and_lines(self):
+        """加噪点和干扰线后，形状和值域不变。"""
+        imgs, _ = make_batch(batch=4, noise=0.05, lines=3, rng=np.random.default_rng(0))
+        self.assertEqual(imgs.shape, (4, 1, 32, 120))
+        self.assertGreaterEqual(float(imgs.min()), 0.0)
+        self.assertLessEqual(float(imgs.max()), 1.0)
+
 
 class DecodeTest(unittest.TestCase):
     def test_charset_definition(self):
