@@ -168,7 +168,7 @@ class LoadTrainedNetTest(unittest.TestCase):
         shutil.rmtree(self.parent, ignore_errors=True)
         self.run.mkdir(parents=True, exist_ok=True)
         np.random.seed(0)
-        net = CaptchaNet(hidden_size=16)
+        net = CaptchaNet(hidden_size=16, num_classes=36)
         with open(self.run / "params.pkl", "wb") as f:
             pickle.dump(net.params, f)
         (self.run / "config.json").write_text(
@@ -182,7 +182,7 @@ class LoadTrainedNetTest(unittest.TestCase):
         net, path = app.load_trained_net(str(self.parent))
         # 和「新建的同结构模型」比对形状，而不是硬编码某层维度，
         # 这样 captcha_net.py 结构怎么改（加宽/加层）这里都不会错。
-        expected = CaptchaNet(hidden_size=16)
+        expected = CaptchaNet(hidden_size=16, num_classes=36)
         self.assertEqual(net.hidden_size, 16)
         self.assertEqual(
             {k: v.shape for k, v in net.params.items()},

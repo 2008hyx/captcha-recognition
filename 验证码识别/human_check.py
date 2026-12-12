@@ -20,19 +20,17 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from render_captcha import CHARSET, decode, make_batch
+
 LENGTH = 4
-DIGITS = "0123456789"
 
 
 # --------------------------------------------------------------------------- #
 # 纯逻辑：可测试的部分
 # --------------------------------------------------------------------------- #
-def load_pool(split: str = "train") -> tuple[np.ndarray, np.ndarray]:
-    """载入 MNIST 原始像素池（0~255）。惰性导入，测试时不会读 55MB 的 pkl。"""
-    from dataset.mnist import load_mnist
-
-    (x_train, y_train), (x_test, y_test) = load_mnist(flatten=True, normalize=False)
-    return (x_train, y_train) if split == "train" else (x_test, y_test)
+def load_pool(split: str = "train"):
+    """（已切换字体渲染，不再需要 MNIST 池；保留签名以兼容调用）"""
+    return None, None
 
 
 def make_question(
@@ -40,18 +38,15 @@ def make_question(
     y_pool: np.ndarray,
     rng: np.random.Generator,
 ) -> tuple[np.ndarray, str]:
-    """生成一道题，返回 ``(图为 float32 (H,W)，真值字符串)``。"""
-    from CreatImage import make_batch
-
-    images, labels = make_batch(x_pool, y_pool, batch=1, rng=rng)
-    truth = "".join(DIGITS[int(d)] for d in labels[0])
-    return images[0, 0], truth
+    """生成一道题，返回 ``(图为 float32 (H,W)，真值字符串)``。``x_pool/y_pool`` 已不用，保留兼容。"""
+    images, labels = make_batch(batch=1, rng=rng)
+    return images[0, 0], decode(labels[0])
 
 
 def parse_answer(text: str, length: int = LENGTH) -> str | None:
-    """校验人工作答：必须正好 ``length`` 位数字，否则返回 None。"""
-    text = (text or "").strip()
-    if len(text) != length or not text.isdigit():
+    """校验作答：必须正好 ``length`` 位、且都在字符集里，否则返回 None。小写自动转大写。"""
+    text = (text or "").strip().upper()
+    if len(text) != length or any(c not in CHARSET for c in text):
         return None
     return text
 
@@ -152,7 +147,7 @@ class CheckApp:
 
         self.feedback = tk.Label(
             self.window,
-            text="输入 4 位数字后按回车",
+            text="输入 4 位字符后按回车",
             font=font_zh,
             bg="#fafafa",
             fg="#777",
@@ -178,7 +173,7 @@ class CheckApp:
         self.show_image(image)
         self.entry.delete(0, "end")
         self.entry.focus_set()
-        self.feedback.config(text="输入 4 位数字后按回车", fg="#777")
+        self.feedback.config(text="输入 4 位字符后按回车", fg="#777")
         self.update_progress()
 
     def on_enter(self) -> None:
@@ -190,7 +185,7 @@ class CheckApp:
 
         answer = parse_answer(self.entry.get())
         if answer is None:
-            self.feedback.config(text="请输入 4 位数字", fg="#c0392b")
+            self.feedback.config(text="请输入 4 位字符", fg="#c0392b")
             return
 
         self.board.record(self.truth, answer)

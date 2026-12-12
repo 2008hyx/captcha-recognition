@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from test_errors import build_model, find_latest_params, load_params, predict_probs
+from render_captcha import NUM_CLASSES, decode
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 
@@ -56,10 +57,9 @@ def load_trained_net(runs_dir: str = "runs"):
     config = {}
     if config_path.is_file():
         config = json.loads(config_path.read_text(encoding="utf-8"))
-    model_name = config.get("model", "cnn")
     hidden_size = int(config.get("hidden_size", 128))
 
-    net = build_model(model_name, hidden_size)
+    net = build_model(hidden_size, NUM_CLASSES)
     load_params(net, params_path)
     return net, params_path
 
@@ -85,7 +85,7 @@ def recognize(net, x: np.ndarray) -> tuple[str, np.ndarray]:
     probs = predict_probs(net, x)[0]  # (4, 10)
     digits = probs.argmax(axis=1)
     conf = probs.max(axis=1)
-    answer = "".join(str(int(d)) for d in digits)
+    answer = decode(digits)
     return answer, conf
 
 

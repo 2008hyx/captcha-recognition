@@ -27,8 +27,8 @@ class ParseAnswerTest(unittest.TestCase):
         self.assertIsNone(hc.parse_answer("123"))
         self.assertIsNone(hc.parse_answer("12345"))
 
-    def test_rejects_non_digits(self):
-        self.assertIsNone(hc.parse_answer("12a4"))
+    def test_rejects_non_charset(self):
+        self.assertIsNone(hc.parse_answer("12!4"))
         self.assertIsNone(hc.parse_answer(""))
 
     def test_respects_custom_length(self):
@@ -95,7 +95,7 @@ class MakeQuestionTest(unittest.TestCase):
         self.assertEqual(image.dtype, np.float32)
         self.assertTrue(0.0 <= image.min() and image.max() <= 1.0)
         self.assertEqual(len(truth), 4)
-        self.assertTrue(truth.isdigit())
+        self.assertTrue(all(c in hc.CHARSET for c in truth))
 
     def test_same_seed_same_question(self):
         x_pool, y_pool = fake_pool()

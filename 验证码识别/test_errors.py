@@ -19,20 +19,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from CreatImage import make_batch
 from common.functions import softmax
-from dataset.mnist import load_mnist
+from render_captcha import NUM_CLASSES, decode, make_batch
 
 
-def build_model(name: str, hidden_size: int = 128):
-    np.random.seed(0)
-    if name == "mlp":
-        from captcha_mlp import CaptchaTwoLayerNet
-
-        return CaptchaTwoLayerNet(hidden_size=hidden_size)
+def build_model(hidden_size: int = 128, num_classes: int = NUM_CLASSES):
     from captcha_net import CaptchaNet
 
-    return CaptchaNet(hidden_size=hidden_size)
+    np.random.seed(0)
+    return CaptchaNet(hidden_size=hidden_size, num_classes=num_classes)
 
 
 def load_params(net, path: str | Path) -> None:
@@ -70,8 +65,8 @@ def collect_errors(net, x: np.ndarray, t: np.ndarray, out_dir: str | Path, limit
         f"错误 {len(wrong)} 个"
     ]
     for rank, index in enumerate(wrong[:limit]):
-        truth = "".join(str(int(d)) for d in t[index])
-        guess = "".join(str(int(d)) for d in predicted[index])
+        truth = decode(t[index])
+        guess = decode(predicted[index])
         image = Image.fromarray((np.clip(x[index, 0], 0, 1) * 255).astype(np.uint8))
         image.resize((240, 64), Image.NEAREST).save(out_dir / f"{rank:03d}_{truth}_{guess}.png")
         lines.append(
@@ -105,7 +100,6 @@ def find_latest_params(base: str | Path = "runs") -> Path | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="收集错例供人工核验")
-    parser.add_argument("--model", choices=["cnn", "mlp"], default="cnn")
     parser.add_argument("--params", default=None, help="参数文件；不填则自动选 runs/ 下最新的")
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--scan", type=int, default=1000)
@@ -118,18 +112,16 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("没找到 runs/*/params.pkl——先跑一次 train.py 训出参数")
     print(f"使用参数: {params_path}", flush=True)
 
-    (_, _), (x_test, y_test) = load_mnist(flatten=True, normalize=False)
-    x, t = make_batch(x_test, y_test, batch=args.scan, rng=np.random.default_rng(args.seed))
+    x, t = make_batch(batch=args.scan, rng=np.random.default_rng(args.seed))
 
     # 优先用训练时写下的 config.json 复原模型结构，避免 hidden_size 对不上
     config_path = params_path.parent / "config.json"
     config = {}
     if config_path.is_file():
         config = json.loads(config_path.read_text(encoding="utf-8"))
-    model_name = config.get("model", args.model)
     hidden_size = int(config.get("hidden_size", 128))
 
-    net = build_model(model_name, hidden_size)
+    net = build_model(hidden_size, NUM_CLASSES)
     load_params(net, params_path)
 
     out_path = Path(args.out)

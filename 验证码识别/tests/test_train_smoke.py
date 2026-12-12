@@ -18,7 +18,6 @@ class TrainSmokeTest(unittest.TestCase):
         try:
             summary = train.main(
                 [
-                    "--model", "cnn",
                     "--train-size", "64",
                     "--val-size", "32",
                     "--test-size", "32",
@@ -64,7 +63,6 @@ class EarlyStopTest(unittest.TestCase):
         try:
             summary = train.main(
                 [
-                    "--model", "cnn",
                     "--train-size", "64",
                     "--val-size", "32",
                     "--test-size", "32",
