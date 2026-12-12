@@ -101,6 +101,50 @@ class PngToInputTest(unittest.TestCase):
         self.assertLess(float(np.abs(x - 127 / 255).max()), 0.01)
 
 
+class PilToInputTest(unittest.TestCase):
+    def test_any_size_to_model_input(self):
+        """任意尺寸 PIL 图 → (1,1,32,120) 灰度 ∈[0,1]，常量图输出仍是常量。"""
+        from PIL import Image
+
+        img = Image.new("L", (240, 64), 128)  # 模拟浏览器 240x64 显示
+        x = app.pil_to_input(img)
+        self.assertEqual(x.shape, (1, 1, 32, 120))
+        self.assertGreaterEqual(float(x.min()), 0.0)
+        self.assertLessEqual(float(x.max()), 1.0)
+        self.assertLess(float(np.abs(x - 128 / 255).max()), 0.01)
+
+    def test_rgb_image_is_grayscaled(self):
+        from PIL import Image
+
+        img = Image.new("RGB", (240, 64), (0, 0, 0))
+        x = app.pil_to_input(img)
+        self.assertEqual(x.shape, (1, 1, 32, 120))
+        self.assertLess(float(x.max()), 0.01)
+
+
+class LocateCaptchaTest(unittest.TestCase):
+    def test_finds_largest_black_rect(self):
+        """白底里一块 240x64 黑矩形 + 一个黑色杂点，应定位到黑矩形。"""
+        rgb = np.full((600, 800, 3), 255, dtype=np.uint8)
+        rgb[200:264, 100:340] = 0      # 验证码黑底
+        rgb[400:410, 50:60] = 0        # 杂点（宽高比不对，应被过滤）
+        self.assertEqual(app.locate_captcha(rgb), (100, 200, 240, 64))
+
+    def test_no_black_returns_none(self):
+        rgb = np.full((600, 800, 3), 255, dtype=np.uint8)
+        self.assertIsNone(app.locate_captcha(rgb))
+
+    def test_locate_submit_button_by_blue(self):
+        """蓝色按钮 #4f7cff 在白底上，应被定位到；白色背景不应误判。"""
+        rgb = np.full((600, 800, 3), 255, dtype=np.uint8)
+        rgb[300:335, 400:466] = (79, 124, 255)  # 按钮 66x35
+        self.assertEqual(app.locate_submit_button(rgb), (400, 300, 66, 35))
+
+    def test_locate_submit_button_no_blue_returns_none(self):
+        rgb = np.full((600, 800, 3), 255, dtype=np.uint8)
+        self.assertIsNone(app.locate_submit_button(rgb))
+
+
 class RecognizeTest(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
