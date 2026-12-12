@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from render_captcha import CHARSET, NUM_CLASSES, decode, make_batch
+from render_captcha import CHARSET, NUM_CLASSES, decode, make_batch, preview
 
 
 class MakeBatchTest(unittest.TestCase):
@@ -51,6 +51,20 @@ class DecodeTest(unittest.TestCase):
     def test_decode(self):
         self.assertEqual(decode(np.array([0, 10, 35])), "0AZ")
         self.assertEqual(decode([1, 2, 3, 4]), "1234")
+
+
+class PreviewTest(unittest.TestCase):
+    def test_preview_saves_png(self):
+        import matplotlib.pyplot as plt
+
+        out = Path("_preview_test.png")
+        try:
+            fig = preview(n=4, save_path=str(out), rng=np.random.default_rng(0), show=False)
+            plt.close(fig)
+            self.assertTrue(out.is_file())
+            self.assertGreater(out.stat().st_size, 1000)  # 不是空文件
+        finally:
+            out.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

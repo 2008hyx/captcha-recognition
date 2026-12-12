@@ -97,9 +97,42 @@ def decode(labels) -> str:
     return "".join(CHARSET[int(i)] for i in arr)
 
 
+def preview(n: int = 16, cols: int = 4, save_path: str | None = None,
+            rng: np.random.Generator | None = None, show: bool = True):
+    """生成 ``n`` 张，拼成网格图展示（白字黑底），标题是真值。
+
+    ``save_path`` 给定时另存为 PNG；``show=False`` 时不弹窗（测试/无显示环境用）。
+    返回 matplotlib 的 Figure，方便调用方继续处理或关闭。
+    """
+    import matplotlib.pyplot as plt
+
+    imgs, labels = make_batch(batch=n, rng=rng)
+    rows = (n + cols - 1) // cols
+    fig, axes = plt.subplots(rows, cols, figsize=(cols * 3.2, rows * 1.2))
+    axes = np.asarray(axes).reshape(-1)
+    for i in range(n):
+        axes[i].imshow(imgs[i, 0], cmap="gray", vmin=0.0, vmax=1.0)
+        axes[i].set_title(decode(labels[i]), fontsize=11)
+        axes[i].axis("off")
+    for i in range(n, len(axes)):
+        axes[i].axis("off")
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=120)
+        print(f"已保存到 {save_path}", flush=True)
+    if show:
+        plt.show()
+    return fig
+
+
 if __name__ == "__main__":
-    rng = np.random.default_rng(0)
-    imgs, labels = make_batch(batch=4, rng=rng)
-    print(f"imgs {imgs.shape} {imgs.dtype}  范围 [{imgs.min():.2f}, {imgs.max():.2f}]")
-    for i in range(4):
-        print(f"  [{i}] 真值 {decode(labels[i])}")
+    import argparse
+
+    parser = argparse.ArgumentParser(description="预览字体验证码渲染结果")
+    parser.add_argument("--n", type=int, default=16, help="生成张数，默认 16")
+    parser.add_argument("--save", default=None, help="另存为 PNG 的路径（可选）")
+    parser.add_argument("--no-show", action="store_true", help="不弹窗，只打印/存文件")
+    parser.add_argument("--seed", type=int, default=0, help="随机种子，默认 0")
+    args = parser.parse_args()
+    preview(n=args.n, save_path=args.save, rng=np.random.default_rng(args.seed),
+            show=not args.no_show)
