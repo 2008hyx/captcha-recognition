@@ -116,13 +116,13 @@ class CaptchaNet:
         return probs.reshape(x.shape[0], self.length, self.num_classes)
 
     def loss(self, x, t):
-        score = self.forward(x) # (N, 40)
-        return float(self.lastLayer.forward(score.reshape(-1, 10), t.reshape(-1)))
+        score = self.forward(x)  # (N, length*num_classes)
+        return float(self.lastLayer.forward(score.reshape(-1, self.num_classes), t.reshape(-1)))
 
     def accuracy(self, x, t):
-        score = self.forward(x)  # (N, 40)
-        predicted = np.argmax(score.reshape(-1, 4, 10), axis=2)  # (N, 4)
-        return float(np.mean((predicted == t).all(axis=1))) #.all是匹配4位全对
+        score = self.forward(x)  # (N, length*num_classes)
+        predicted = np.argmax(score.reshape(-1, self.length, self.num_classes), axis=2)
+        return float(np.mean((predicted == t).all(axis=1)))  # .all 是匹配 length 位全对
 
     def gradient(self, x, t):
         self.loss(x, t)  # 前向 + 建好 lastLayer 的内部状态

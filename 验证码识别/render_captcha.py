@@ -1,0 +1,105 @@
+"""字体验证码渲染器（阶段 D）：用 PIL 字体现场渲染随机字符，替代已归档的 MNIST 拼接。
+
+输出格式和旧的 CreatImage.make_batch 完全一致，模型无需改动：
+    imgs  : (batch, 1, canvas_h, canvas_w) float32 ∈[0,1]，白字(≈1)黑底(0)
+    labels: (batch, length) int64，值是 CHARSET 里的下标（0..NUM_CLASSES-1）
+
+数据完全随机生成，不读任何数据集（mnist.pkl 不再需要），每次调用都是新的。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+# 字符集：数字 + 大写字母，共 36 类。类下标 = 字符在字符串里的位置。
+CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+NUM_CLASSES = len(CHARSET)
+
+# Windows 常见字体，按优先级逐个尝试；一个都找不到就退回 PIL 默认位图字体。
+_FONT_CANDIDATES = [
+    "C:/Windows/Fonts/consola.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/calibri.ttf",
+]
+
+# 字体大小（像素），相对 28x28 的字格，取几个不同档位增加多样性。
+_FONT_SIZES = (20, 22, 24, 26)
+
+
+def _load_fonts() -> list[ImageFont.FreeTypeFont | ImageFont.ImageFont]:
+    """加载所有可用的字体×大小组合；全失败则退回默认字体。"""
+    fonts = []
+    for path in _FONT_CANDIDATES:
+        if not Path(path).is_file():
+            continue
+        for size in _FONT_SIZES:
+            try:
+                fonts.append(ImageFont.truetype(path, size))
+            except Exception:
+                pass
+    return fonts or [ImageFont.load_default()]
+
+
+def render_glyph(char: str, font, glyph: int = 28) -> Image.Image:
+    """把单个字符画进 ``(glyph, glyph)`` 的灰度图，白字黑底、居中。"""
+    img = Image.new("L", (glyph, glyph), 0)
+    draw = ImageDraw.Draw(img)
+    bbox = draw.textbbox((0, 0), char, font=font)
+    w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    x = (glyph - w) / 2 - bbox[0]
+    y = (glyph - h) / 2 - bbox[1]
+    draw.text((x, y), char, fill=255, font=font)
+    return img
+
+
+def make_batch(
+    batch: int = 64,
+    length: int = 4,
+    canvas_h: int = 32,
+    canvas_w: int = 120,
+    glyph: int = 28,
+    rot: float = 8,
+    jitter: int = 3,
+    rng: np.random.Generator | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """渲染一批验证码。返回 ``(imgs (B,1,H,W) float32, labels (B,length) int64)``。"""
+    if rng is None:
+        rng = np.random.default_rng()
+    fonts = _load_fonts()
+
+    width = glyph * length + 8      # 28*4+8 = 120，左右各 4px 边距（和旧版一致）
+    pad_v = (canvas_h - glyph) // 2  # 垂直居中
+
+    imgs = np.zeros((batch, 1, canvas_h, width), dtype=np.float32)
+    labels = np.zeros((batch, length), dtype=np.int64)
+
+    for b in range(batch):
+        for pos in range(length):
+            idx = int(rng.integers(0, NUM_CLASSES))
+            font = fonts[int(rng.integers(0, len(fonts)))]
+            glyph_img = render_glyph(CHARSET[idx], font, glyph)
+            angle = float(rng.uniform(-rot, rot))
+            rotated = glyph_img.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=0)
+            x0 = 4 + pos * glyph + int(rng.integers(-jitter, jitter + 1))
+            imgs[b, 0, pad_v:pad_v + glyph, x0:x0 + glyph] = np.asarray(rotated)
+            labels[b, pos] = idx
+
+    return imgs / 255.0, labels
+
+
+def decode(labels) -> str:
+    """把标签（下标）数组还原成字符字符串，如 ``[0,10,35] -> '0AZ'``。"""
+    arr = np.asarray(labels).reshape(-1)
+    return "".join(CHARSET[int(i)] for i in arr)
+
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    imgs, labels = make_batch(batch=4, rng=rng)
+    print(f"imgs {imgs.shape} {imgs.dtype}  范围 [{imgs.min():.2f}, {imgs.max():.2f}]")
+    for i in range(4):
+        print(f"  [{i}] 真值 {decode(labels[i])}")

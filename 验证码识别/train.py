@@ -23,20 +23,15 @@ from pathlib import Path
 
 import numpy as np
 
-from CreatImage import make_batch
 from common.optimizer import Adam
-from dataset.mnist import load_mnist
+from render_captcha import NUM_CLASSES, make_batch
 
 
-def build_model(name: str, hidden_size: int = 100):
-    np.random.seed(0)
-    if name == "mlp":
-        from captcha_mlp import CaptchaTwoLayerNet
-
-        return CaptchaTwoLayerNet(hidden_size=hidden_size)
+def build_model(hidden_size: int = 100, num_classes: int = NUM_CLASSES):
     from captcha_net import CaptchaNet
 
-    return CaptchaNet(hidden_size=hidden_size)
+    np.random.seed(0)
+    return CaptchaNet(hidden_size=hidden_size, num_classes=num_classes)
 
 
 def char_accuracy(net, x: np.ndarray, t: np.ndarray) -> float:
@@ -53,9 +48,9 @@ def should_stop(since_best: int, patience: int) -> bool:
 
 
 def main(argv: list[str] | None = None) -> dict:
-    parser = argparse.ArgumentParser(description="训练四位数字验证码识别模型")
-    parser.add_argument("--model", choices=["cnn", "mlp"], default="cnn")
-    parser.add_argument("--train-size", type=int, default=4000)
+    parser = argparse.ArgumentParser(description="训练四位数字+字母验证码识别模型")
+    parser.add_argument("--train-size", type=int, default=4000,
+                        help="每个 epoch 生成的样本数（字体渲染，数据无限）")
     parser.add_argument("--val-size", type=int, default=500)
     parser.add_argument("--test-size", type=int, default=500)
     parser.add_argument("--epochs", type=int, default=10)
@@ -76,26 +71,21 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--out", default="runs/cnn")
     args = parser.parse_args(argv)
 
-    (x_all, y_all), (x_test, y_test) = load_mnist(flatten=True, normalize=False)
-    x_tr, y_tr = x_all[:args.train_size], y_all[:args.train_size]
-    x_va = x_all[args.train_size:args.train_size + args.val_size]
-    y_va = y_all[args.train_size:args.train_size + args.val_size]
-
     # 验证/测试集只造一次，种子固定，跨 epoch 才可比
     x_val, t_val = make_batch(
-        x_va, y_va, batch=args.val_size,
-        rot=args.rot, jitter=args.jitter, rng=np.random.default_rng(args.seed + 1),
+        batch=args.val_size, rot=args.rot, jitter=args.jitter,
+        rng=np.random.default_rng(args.seed + 1),
     )
     x_te, t_te = make_batch(
-        x_test, y_test, batch=args.test_size,
-        rot=args.rot, jitter=args.jitter, rng=np.random.default_rng(args.seed + 2),
+        batch=args.test_size, rot=args.rot, jitter=args.jitter,
+        rng=np.random.default_rng(args.seed + 2),
     )
-    print(f"训练 {len(x_tr)} 张 / 验证 {len(x_val)} 张 / 测试 {len(x_te)} 张", flush=True)
+    print(f"每 epoch {args.train_size} 张 / 验证 {len(x_val)} 张 / 测试 {len(x_te)} 张", flush=True)
 
-    net = build_model(args.model, args.hidden_size)
+    net = build_model(args.hidden_size, NUM_CLASSES)
     optimizer = Adam(lr=args.lr)
     rng = np.random.default_rng(args.seed)
-    steps = max(1, len(x_tr) // args.batch_size)
+    steps = max(1, args.train_size // args.batch_size)
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -110,8 +100,7 @@ def main(argv: list[str] | None = None) -> dict:
         total = 0.0
         for _ in range(steps):
             x, t = make_batch(
-                x_tr, y_tr, batch=args.batch_size,
-                rot=args.rot, jitter=args.jitter, rng=rng,
+                batch=args.batch_size, rot=args.rot, jitter=args.jitter, rng=rng,
             )
             grads = net.gradient(x, t)
             total += float(net.lastLayer.loss)      # gradient 内部算过，别再跑一遍前向

@@ -98,6 +98,12 @@ class AssemblyTest(unittest.TestCase):
         # 16x40 -> pool -> 8x20 -> pool -> 4x10，再乘 64 个通道
         self.assertEqual(net.flat_size, 64 * 4 * 10)
 
+    def test_custom_num_classes(self):
+        """数字+字母 36 类时，输出维度和 predict 形状要跟着变。"""
+        net = CaptchaNet(num_classes=36)
+        self.assertEqual(net.forward(batch()).shape, (4, 4 * 36))
+        self.assertEqual(net.predict(batch()).shape, (4, 4, 36))
+
 
 class LearningTest(unittest.TestCase):
     """补上 loss/gradient/accuracy 之后的契约：学得动、梯度对、口径对。"""
@@ -115,6 +121,13 @@ class LearningTest(unittest.TestCase):
 
         predicted[0, 2] = (predicted[0, 2] + 1) % 10   # 只错一位
         self.assertAlmostEqual(self.net.accuracy(self.x, predicted), 2 / 3)
+
+    def test_accuracy_with_36_classes(self):
+        """accuracy 里不能硬编码类别数，36 类也要算对。"""
+        net = CaptchaNet(input_dim=(1, 16, 40), num_classes=36)
+        x = np.random.default_rng(0).random((2, 1, 16, 40))
+        predicted = np.argmax(net.forward(x).reshape(-1, 4, 36), axis=2)
+        self.assertEqual(net.accuracy(x, predicted), 1.0)
 
     def test_gradient_matches_numeric(self):
         grads = self.net.gradient(self.x, self.t)
