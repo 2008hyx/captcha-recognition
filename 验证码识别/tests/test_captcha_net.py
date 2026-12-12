@@ -61,14 +61,14 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(shapes["Conv1"], (2, 16, 32, 120))
         self.assertEqual(shapes["Pool1"], (2, 16, 16, 60))
         self.assertEqual(shapes["Conv2"], (2, 32, 16, 60))
-        self.assertEqual(shapes["Conv3"], (2, 32, 16, 60))
+        self.assertEqual(shapes["Conv3"], (2, 64, 16, 60))
         self.assertEqual(shapes["Affine4"], (2, 128))
         self.assertEqual(shapes["BatchNorm1"], (2, 128))
         self.assertEqual(shapes["Affine5"], (2, 40))
 
     def test_flat_size_matches_manual_arithmetic(self):
-        # 32x120 -> conv -> pool -> conv -> conv(32) -> 16x60，再乘 32 个通道
-        self.assertEqual(self.net.flat_size, 32 * 16 * 60)
+        # 32x120 -> conv -> pool -> conv -> conv(64) -> 16x60，再乘 64 个通道
+        self.assertEqual(self.net.flat_size, 64 * 16 * 60)
 
     def test_param_shapes(self):
         expected = {
@@ -76,9 +76,9 @@ class AssemblyTest(unittest.TestCase):
             "b1": (16,),
             "W2": (32, 16, 3, 3),
             "b2": (32,),
-            "W3": (32, 32, 3, 3),
-            "b3": (32,),
-            "W4": (30720, 128),
+            "W3": (64, 32, 3, 3),
+            "b3": (64,),
+            "W4": (61440, 128),
             "b4": (128,),
             "gamma1": (128,),
             "beta1": (128,),
@@ -97,8 +97,8 @@ class AssemblyTest(unittest.TestCase):
         net = CaptchaNet(input_dim=(1, 16, 40))
         x = np.random.rand(2, 1, 16, 40)
         self.assertEqual(net.forward(x).shape, (2, 40))
-        # 16x40 -> pool -> 8x20 -> conv(32) -> 8x20，再乘 32 个通道
-        self.assertEqual(net.flat_size, 32 * 8 * 20)
+        # 16x40 -> pool -> 8x20 -> conv(64) -> 8x20，再乘 64 个通道
+        self.assertEqual(net.flat_size, 64 * 8 * 20)
 
     def test_custom_num_classes(self):
         """数字+字母 36 类时，输出维度和 predict 形状要跟着变。"""
