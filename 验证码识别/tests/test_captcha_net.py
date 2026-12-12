@@ -20,10 +20,10 @@ EXPECTED_LAYERS = [
     "Pool1",
     "Conv2",
     "Relu2",
-    "Pool2",
     "Conv3",
     "Relu3",
     "Affine4",
+    "BatchNorm1",
     "Relu4",
     "Affine5",
 ]
@@ -61,14 +61,14 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(shapes["Conv1"], (2, 16, 32, 120))
         self.assertEqual(shapes["Pool1"], (2, 16, 16, 60))
         self.assertEqual(shapes["Conv2"], (2, 32, 16, 60))
-        self.assertEqual(shapes["Pool2"], (2, 32, 8, 30))
-        self.assertEqual(shapes["Conv3"], (2, 64, 8, 30))
+        self.assertEqual(shapes["Conv3"], (2, 64, 16, 60))
         self.assertEqual(shapes["Affine4"], (2, 128))
+        self.assertEqual(shapes["BatchNorm1"], (2, 128))
         self.assertEqual(shapes["Affine5"], (2, 40))
 
     def test_flat_size_matches_manual_arithmetic(self):
-        # 32x120 -> conv -> pool -> conv -> pool -> conv(64) -> 8x30，再乘 64 个通道
-        self.assertEqual(self.net.flat_size, 64 * 8 * 30)
+        # 32x120 -> conv -> pool -> conv -> conv(64) -> 16x60，再乘 64 个通道
+        self.assertEqual(self.net.flat_size, 64 * 16 * 60)
 
     def test_param_shapes(self):
         expected = {
@@ -78,8 +78,10 @@ class AssemblyTest(unittest.TestCase):
             "b2": (32,),
             "W3": (64, 32, 3, 3),
             "b3": (64,),
-            "W4": (15360, 128),
+            "W4": (61440, 128),
             "b4": (128,),
+            "gamma1": (128,),
+            "beta1": (128,),
             "W5": (128, 40),
             "b5": (40,),
         }
@@ -95,8 +97,8 @@ class AssemblyTest(unittest.TestCase):
         net = CaptchaNet(input_dim=(1, 16, 40))
         x = np.random.rand(2, 1, 16, 40)
         self.assertEqual(net.forward(x).shape, (2, 40))
-        # 16x40 -> pool -> 8x20 -> pool -> 4x10，再乘 64 个通道
-        self.assertEqual(net.flat_size, 64 * 4 * 10)
+        # 16x40 -> pool -> 8x20 -> conv(64) -> 8x20，再乘 64 个通道
+        self.assertEqual(net.flat_size, 64 * 8 * 20)
 
     def test_custom_num_classes(self):
         """数字+字母 36 类时，输出维度和 predict 形状要跟着变。"""

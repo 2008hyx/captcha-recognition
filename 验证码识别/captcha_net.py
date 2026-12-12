@@ -19,7 +19,7 @@ from collections import OrderedDict
 import numpy as np
 
 from common.functions import softmax
-from common.layers import Affine, Convolution, Pooling, Relu, SoftmaxWithLoss
+from common.layers import Affine, BatchNormalization, Convolution, Pooling, Relu, SoftmaxWithLoss
 
 DEFAULT_INPUT_DIM = (1, 32, 120)
 DEFAULT_CONV_PARAM = {
@@ -58,13 +58,12 @@ class CaptchaNet:
 
         # ---- 尺寸算术（鱼书 ch07 的 im2col 那节就是干这个的）----------------
         # 32x120 --conv(16)--> 32x120 --pool--> 16x60
-        #        --conv(32)--> 16x60  --pool--> 8x30
-        #        --conv(64)--> 8x30   --flat--> 15360
+        #        --conv(32)--> 16x60  --conv(64)--> 16x60 --flat--> 61440
         h1 = _conv_output(height, kernel, pad, stride)
         w1 = _conv_output(width, kernel, pad, stride)
         h2 = _conv_output(h1 // 2, kernel, pad, stride)
         w2 = _conv_output(w1 // 2, kernel, pad, stride)
-        flat = 64 * (h2 // 2) * (w2 // 2)  # 64 * 8 * 30 = 15360
+        flat = 64 * h2 * w2  # 64 * 16 * 60 = 61440
 
         self.input_dim = input_dim
         self.length = length
@@ -84,6 +83,8 @@ class CaptchaNet:
         # 全连接：原 W3/W4 顺延为 W4/W5
         self.params["W4"] = np.sqrt(2.0 / flat) * np.random.randn(flat, hidden_size)
         self.params["b4"] = np.zeros(hidden_size)
+        self.params["gamma1"] = np.ones(hidden_size)   # BatchNorm 缩放
+        self.params["beta1"] = np.zeros(hidden_size)   # BatchNorm 平移
         self.params["W5"] = np.sqrt(2.0 / hidden_size) * np.random.randn(hidden_size, length * num_classes)
         self.params["b5"] = np.zeros(length * num_classes)
 
@@ -94,33 +95,39 @@ class CaptchaNet:
         self.layers["Pool1"] = Pooling(pool_h=2, pool_w=2, stride=2)
         self.layers["Conv2"] = Convolution(self.params["W2"], self.params["b2"], stride, pad)
         self.layers["Relu2"] = Relu()
-        self.layers["Pool2"] = Pooling(pool_h=2, pool_w=2, stride=2)
-        self.layers["Conv3"] = Convolution(self.params["W3"], self.params["b3"], stride, pad)  # 新增
-        self.layers["Relu3"] = Relu()  # 新增
-        self.layers["Affine4"] = Affine(self.params["W4"], self.params["b4"])  # 原名 Affine3
-        self.layers["Relu4"] = Relu()  # 原名 Relu3
-        self.layers["Affine5"] = Affine(self.params["W5"], self.params["b5"])  # 原名 Affine4
+        self.layers["Conv3"] = Convolution(self.params["W3"], self.params["b3"], stride, pad)
+        self.layers["Relu3"] = Relu()
+        self.layers["Affine4"] = Affine(self.params["W4"], self.params["b4"])
+        self.layers["BatchNorm1"] = BatchNormalization(
+            self.params["gamma1"], self.params["beta1"],
+            running_mean=np.zeros(hidden_size), running_var=np.ones(hidden_size),
+        )
+        self.layers["Relu4"] = Relu()
+        self.layers["Affine5"] = Affine(self.params["W5"], self.params["b5"])
 
         self.lastLayer = SoftmaxWithLoss()
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
-        """按 ``OrderedDict`` 的顺序一层层往前传，返回分数 ``(N, length*num_classes)``。"""
-        for layer in self.layers.values():
-            x = layer.forward(x)
+    def forward(self, x: np.ndarray, train_flg: bool = False) -> np.ndarray:
+        """按 ``OrderedDict`` 顺序往前传。BatchNorm 需要 train_flg（训练 True / 预测 False）。"""
+        for name, layer in self.layers.items():
+            if name.startswith("BatchNorm"):
+                x = layer.forward(x, train_flg)
+            else:
+                x = layer.forward(x)
         return x
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        """返回 ``(N, length, num_classes)`` 的概率。"""
-        score = self.forward(x)
+        """返回 ``(N, length, num_classes)`` 的概率（用 running 统计）。"""
+        score = self.forward(x, train_flg=False)
         probs = softmax(score.reshape(-1, self.num_classes))
         return probs.reshape(x.shape[0], self.length, self.num_classes)
 
     def loss(self, x, t):
-        score = self.forward(x)  # (N, length*num_classes)
+        score = self.forward(x, train_flg=True)  # 训练用 batch 统计
         return float(self.lastLayer.forward(score.reshape(-1, self.num_classes), t.reshape(-1)))
 
     def accuracy(self, x, t):
-        score = self.forward(x)  # (N, length*num_classes)
+        score = self.forward(x, train_flg=False)  # 评估用 running 统计
         predicted = np.argmax(score.reshape(-1, self.length, self.num_classes), axis=2)
         return float(np.mean((predicted == t).all(axis=1)))  # .all 是匹配 length 位全对
 
@@ -140,6 +147,7 @@ class CaptchaNet:
         grads["W2"], grads["b2"] = self.layers["Conv2"].dW, self.layers["Conv2"].db
         grads["W3"], grads["b3"] = self.layers["Conv3"].dW, self.layers["Conv3"].db  # 新增
         grads["W4"], grads["b4"] = self.layers["Affine4"].dW, self.layers["Affine4"].db
+        grads["gamma1"], grads["beta1"] = self.layers["BatchNorm1"].dgamma, self.layers["BatchNorm1"].dbeta
         grads["W5"], grads["b5"] = self.layers["Affine5"].dW, self.layers["Affine5"].db
         return grads
 
