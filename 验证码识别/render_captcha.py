@@ -56,6 +56,18 @@ def render_glyph(char: str, font, glyph: int = 28) -> Image.Image:
     return img
 
 
+def _stamp(canvas: np.ndarray, glyph_img: np.ndarray, y0: int, x0: int) -> None:
+    """把 glyph（白字黑底）按「取亮」方式盖到画布上，模拟透明背景。
+
+    真实验证码里，相邻字符重叠时是笔画叠加（谁白都算白），而不是后画的字符
+    带着不透明黑底把前面的笔画抹掉。所以用 ``np.maximum``：白笔画叠加，黑色
+    背景（0）不会覆盖已有笔画。
+    """
+    h, w = glyph_img.shape
+    region = canvas[y0:y0 + h, x0:x0 + w]
+    np.maximum(region, glyph_img, out=region)
+
+
 def make_batch(
     batch: int = 64,
     length: int = 4,
@@ -91,7 +103,7 @@ def make_batch(
             angle = float(rng.uniform(-rot, rot))
             rotated = glyph_img.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=0)
             x0 = 4 + pos * pitch + int(rng.integers(-jitter, jitter + 1))
-            imgs[b, 0, pad_v:pad_v + glyph, x0:x0 + glyph] = np.asarray(rotated)
+            _stamp(imgs[b, 0], np.asarray(rotated, dtype=np.float32), pad_v, x0)
             labels[b, pos] = idx
 
     for b in range(batch):
