@@ -58,27 +58,27 @@ class AssemblyTest(unittest.TestCase):
             x = layer.forward(x)
             shapes[name] = x.shape
 
-        self.assertEqual(shapes["Conv1"], (2, 16, 32, 120))
-        self.assertEqual(shapes["Pool1"], (2, 16, 16, 60))
-        self.assertEqual(shapes["Conv2"], (2, 32, 16, 60))
-        self.assertEqual(shapes["Conv3"], (2, 64, 16, 60))
+        self.assertEqual(shapes["Conv1"], (2, 32, 32, 120))
+        self.assertEqual(shapes["Pool1"], (2, 32, 16, 60))
+        self.assertEqual(shapes["Conv2"], (2, 64, 16, 60))
+        self.assertEqual(shapes["Conv3"], (2, 96, 16, 60))
         self.assertEqual(shapes["Affine4"], (2, 128))
         self.assertEqual(shapes["BatchNorm1"], (2, 128))
         self.assertEqual(shapes["Affine5"], (2, 40))
 
     def test_flat_size_matches_manual_arithmetic(self):
-        # 32x120 -> conv -> pool -> conv -> conv(64) -> 16x60，再乘 64 个通道
-        self.assertEqual(self.net.flat_size, 64 * 16 * 60)
+        # 32x120 -> conv -> pool -> conv -> conv(96) -> 16x60，再乘 96 个通道
+        self.assertEqual(self.net.flat_size, 96 * 16 * 60)
 
     def test_param_shapes(self):
         expected = {
-            "W1": (16, 1, 3, 3),
-            "b1": (16,),
-            "W2": (32, 16, 3, 3),
-            "b2": (32,),
-            "W3": (64, 32, 3, 3),
-            "b3": (64,),
-            "W4": (61440, 128),
+            "W1": (32, 1, 3, 3),
+            "b1": (32,),
+            "W2": (64, 32, 3, 3),
+            "b2": (64,),
+            "W3": (96, 64, 3, 3),
+            "b3": (96,),
+            "W4": (92160, 128),
             "b4": (128,),
             "gamma1": (128,),
             "beta1": (128,),
@@ -97,8 +97,8 @@ class AssemblyTest(unittest.TestCase):
         net = CaptchaNet(input_dim=(1, 16, 40))
         x = np.random.rand(2, 1, 16, 40)
         self.assertEqual(net.forward(x).shape, (2, 40))
-        # 16x40 -> pool -> 8x20 -> conv(64) -> 8x20，再乘 64 个通道
-        self.assertEqual(net.flat_size, 64 * 8 * 20)
+        # 16x40 -> pool -> 8x20 -> conv(96) -> 8x20，再乘 96 个通道
+        self.assertEqual(net.flat_size, 96 * 8 * 20)
 
     def test_custom_num_classes(self):
         """数字+字母 36 类时，输出维度和 predict 形状要跟着变。"""
