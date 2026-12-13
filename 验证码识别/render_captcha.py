@@ -64,7 +64,7 @@ def make_batch(
     glyph: int = 28,
     rot: float = 15,
     jitter: int = 3,
-    pitch: int = 26,
+    pitch: int = 18,
     noise: float = 0.05,
     lines: int = 3,
     rng: np.random.Generator | None = None,
