@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--hidden-size", type=int, default=100)
-    parser.add_argument("--rot", type=float, default=8.0, help="字符旋转幅度（度），越大越难")
+    parser.add_argument("--rot", type=float, default=15.0, help="字符旋转幅度（度），越大越难")
     parser.add_argument("--jitter", type=int, default=3, help="字符水平位移抖动（像素）")
     parser.add_argument("--noise", type=float, default=0.05, help="椒盐噪声占比（0~1）")
     parser.add_argument("--lines", type=int, default=3, help="干扰线条数")

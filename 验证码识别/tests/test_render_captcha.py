@@ -56,7 +56,7 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(CHARSET[-1], "Z")
 
     def test_decode(self):
-        self.assertEqual(decode(np.array([0, 10, 35])), "0AZ")
+        self.assertEqual(decode(np.array([0, 10, 33])), "0AZ")
         self.assertEqual(decode([1, 2, 3, 4]), "1234")
 
 

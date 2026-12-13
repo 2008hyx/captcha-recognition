@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-# 字符集：数字 + 大写字母，共 36 类。类下标 = 字符在字符串里的位置。
-CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# 字符集：数字 + 大写字母。去掉了 O 和 I（和 0、1 太像，真实验证码通常也删）
+CHARSET = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 NUM_CLASSES = len(CHARSET)
 
 # Windows 常见字体，按优先级逐个尝试；一个都找不到就退回 PIL 默认位图字体。
@@ -62,8 +62,9 @@ def make_batch(
     canvas_h: int = 32,
     canvas_w: int = 120,
     glyph: int = 28,
-    rot: float = 8,
+    rot: float = 15,
     jitter: int = 3,
+    pitch: int = 26,
     noise: float = 0.05,
     lines: int = 3,
     rng: np.random.Generator | None = None,
@@ -89,7 +90,7 @@ def make_batch(
             glyph_img = render_glyph(CHARSET[idx], font, glyph)
             angle = float(rng.uniform(-rot, rot))
             rotated = glyph_img.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=0)
-            x0 = 4 + pos * glyph + int(rng.integers(-jitter, jitter + 1))
+            x0 = 4 + pos * pitch + int(rng.integers(-jitter, jitter + 1))
             imgs[b, 0, pad_v:pad_v + glyph, x0:x0 + glyph] = np.asarray(rotated)
             labels[b, pos] = idx
 
