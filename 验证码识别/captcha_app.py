@@ -37,7 +37,10 @@ DEFAULT_URL = "http://127.0.0.1:8000"
 INPUT_OFFSET_Y = 61
 
 # 自动填入的置信度门槛：四个位置里最低的那个要大于它才提交，否则点「换一张」。
-CONF_THRESHOLD = 0.85
+# 0.85 太高了：模型整图 ~93%、字符 ~99.6% 都猜对，但 softmax 分经常偏低（校准不足），
+# 很多「其实认对」的图最低分 < 0.85，导致没事就点「换一张」。实测 0.5 时刷新率从
+# ~40% 降到 ~8%，提交正确率仍有 ~93%。想「永不换图、直接提交」就设 0。
+CONF_THRESHOLD = 0.5
 # 「换一张」按钮中心相对「提交」按钮底部的偏移（CSS 像素：margin-top 12 + 半高约 16）。
 REFRESH_OFFSET_Y = 28
 # 自动填入最多连续尝试几次，防止一直不达标导致死循环。
@@ -225,9 +228,10 @@ def _setup_dpi() -> float:
 # Tkinter 浮窗（做法 2 外壳）
 # --------------------------------------------------------------------------- #
 class App:
-    def __init__(self, net) -> None:
+    def __init__(self, net, conf_threshold: float = CONF_THRESHOLD) -> None:
         self.dpi_scale = _setup_dpi()  # 必须在 tk.Tk() 之前，统一物理像素坐标
         self.net = net
+        self.conf_threshold = conf_threshold
         self.answer: str | None = None
         self.captcha_bbox: tuple[int, int, int, int] | None = None
         self._auto_running = False
@@ -363,7 +367,7 @@ class App:
         self._auto_try += 1
         if self._auto_try > MAX_TRIES:
             self._auto_running = False
-            self.status_var.set(f"连试 {MAX_TRIES} 次都没到 {int(CONF_THRESHOLD * 100)}%，停手")
+            self.status_var.set(f"连试 {MAX_TRIES} 次都没到 {int(self.conf_threshold * 100)}%，停手")
             return
 
         from PIL import Image
@@ -389,7 +393,7 @@ class App:
         self.conf_var.set("  ".join(f"{c:.2f}" for c in conf) + f"   最低 {conf.min():.2f}")
         self._copy_to_clipboard(answer)
 
-        if conf.min() > CONF_THRESHOLD:
+        if conf.min() > self.conf_threshold:
             try:
                 self._do_fill(answer)
             except Exception as exc:
@@ -400,7 +404,7 @@ class App:
             self._auto_running = False
         else:
             self.status_var.set(
-                f"第 {self._auto_try} 次：{answer} 最低 {conf.min():.2f} < {CONF_THRESHOLD}，换一张"
+                f"第 {self._auto_try} 次：{answer} 最低 {conf.min():.2f} < {self.conf_threshold}，换一张"
             )
             try:
                 self._click_refresh(rgb)
@@ -498,6 +502,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--url", default=DEFAULT_URL, help="--rounds 时的网站地址")
     parser.add_argument("--runs-dir", default="runs", help="参数目录，默认 %(default)s")
     parser.add_argument("--rounds", type=int, default=None, help="不窗口，连跑 N 张报线上准确率")
+    parser.add_argument("--conf-threshold", type=float, default=CONF_THRESHOLD,
+                        help="自动填入的置信度门槛，默认 %(default)s；设 0 表示永不换图")
     args = parser.parse_args(argv)
 
     net, params_path = load_trained_net(args.runs_dir)
@@ -512,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    App(net).run()
+    App(net, conf_threshold=args.conf_threshold).run()
     return 0
 
 
