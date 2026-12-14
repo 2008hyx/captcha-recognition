@@ -1,6 +1,6 @@
 """验证码网站：本地 HTTP 服务，出图 → 输入 → 判分。
 
-复用同目录 CreatImage.make_batch 生成四位数字验证码图片（即「creatimage 接口」），
+复用上一级 render_captcha.make_batch 生成四位数字+字母验证码图片，
 浏览器展示图片与一个输入框，提交后与真值比对，返回「正确 / 错误」。
 
 无需安装 Flask 等 Web 框架（仅依赖 numpy / Pillow）。
@@ -82,7 +82,7 @@ def evaluate(store: CaptchaStore, token: str | None, raw_answer: str | None) -> 
 
     guess = parse_answer(raw_answer or "", LENGTH)
     if guess is None:
-        return {"ok": False, "status": "invalid", "message": "请输入 4 位数字"}
+        return {"ok": False, "status": "invalid", "message": "请输入 4 位数字或字母"}
     if judge(guess, truth):
         return {"ok": True, "status": "correct", "message": "正确"}
     return {"ok": False, "status": "wrong", "message": "错误"}
@@ -236,12 +236,12 @@ INDEX_HTML = """<!doctype html>
 <body>
   <div class="card">
     <h1>验证码</h1>
-    <div class="sub">请输入图中 4 位数字</div>
+    <div class="sub">请输入图中 4 位数字或字母</div>
     <div class="captcha-box" title="点击换一张"><img id="captcha" src="/captcha.png" alt="验证码"></div>
     <div class="hint">点击图片或按钮可换一张</div>
     <div class="row">
-      <input type="text" id="answer" maxlength="4" inputmode="numeric"
-             autocomplete="off" placeholder="4 位数字">
+      <input type="text" id="answer" maxlength="4"
+             autocomplete="off" placeholder="4 位数字或字母">
       <button id="submit" type="button">提交</button>
     </div>
     <button id="refresh" type="button">换一张</button>

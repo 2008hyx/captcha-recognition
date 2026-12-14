@@ -89,7 +89,7 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(result["message"], "错误")
 
     def test_invalid_answer(self):
-        for bad in ("12", "12345", "abcd", ""):
+        for bad in ("12", "12345", "AB!D", "O12I", ""):
             with self.subTest(bad=bad):
                 store = cw.CaptchaStore()
                 store.put("tok", "1234")

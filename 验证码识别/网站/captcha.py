@@ -1,7 +1,7 @@
 """验证码出图与判分的纯逻辑。
 
 从 human_check.py 中抽出网站运行所需的最小部分，供 captcha_web.py 复用：
-load_pool / make_question / parse_answer / judge。出图复用 CreatImage.make_batch。
+load_pool / make_question / parse_answer / judge。出图复用 render_captcha.make_batch。
 """
 
 from __future__ import annotations
